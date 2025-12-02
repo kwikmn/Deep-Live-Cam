@@ -1,4 +1,5 @@
 import os
+import numpy as np
 import webbrowser
 import customtkinter as ctk
 from typing import Callable, Tuple
@@ -285,6 +286,19 @@ def create_root(start: Callable[[], None], destroy: Callable[[], None]) -> ctk.C
     )
     show_fps_switch.place(relx=0.6, rely=0.65)
 
+    stream_camera_value = ctk.BooleanVar(value=modules.globals.stream_to_camera)
+    stream_camera_switch = ctk.CTkSwitch(
+        root,
+        text=_("Stream to Camera"),
+        variable=stream_camera_value,
+        cursor="hand2",
+        command=lambda: (
+            setattr(modules.globals, "stream_to_camera", stream_camera_value.get()),
+            # save_switch_states(), # Optional: save state
+        ),
+    )
+    stream_camera_switch.place(relx=0.1, rely=0.40)
+
     mouth_mask_var = ctk.BooleanVar(value=modules.globals.mouth_mask)
     mouth_mask_switch = ctk.CTkSwitch(
         root,
@@ -570,7 +584,7 @@ def update_popup_source(
     if source_path == "":
         return map
     else:
-        cv2_img = cv2.imread(source_path)
+        cv2_img = cv2.imdecode(np.fromfile(source_path, dtype=np.uint8), cv2.IMREAD_COLOR)
         face = get_one_face(cv2_img)
 
         if face:
@@ -829,7 +843,7 @@ def update_preview(frame_number: int = 0) -> None:
                 modules.globals.frame_processors
         ):
             temp_frame = frame_processor.process_frame(
-                get_one_face(cv2.imread(modules.globals.source_path)), temp_frame
+                get_one_face(cv2.imdecode(np.fromfile(modules.globals.source_path, dtype=np.uint8), cv2.IMREAD_COLOR)), temp_frame
             )
         image = Image.fromarray(cv2.cvtColor(temp_frame, cv2.COLOR_BGR2RGB))
         image = ImageOps.contain(
@@ -972,7 +986,7 @@ def create_webcam_preview(camera_index: int):
 
         if not modules.globals.map_faces:
             if source_image is None and modules.globals.source_path:
-                source_image = get_one_face(cv2.imread(modules.globals.source_path))
+                source_image = get_one_face(cv2.imdecode(np.fromfile(modules.globals.source_path, dtype=np.uint8), cv2.IMREAD_COLOR))
 
             for frame_processor in frame_processors:
                 if frame_processor.NAME == "DLC.FACE-ENHANCER":
@@ -1006,7 +1020,31 @@ def create_webcam_preview(camera_index: int):
                 1,
                 (0, 255, 0),
                 2,
+                cv2.LINE_AA,
             )
+
+        # --- Virtual Webcam Streaming ---
+        if modules.globals.stream_to_camera:
+            try:
+                import pyvirtualcam
+                if not hasattr(modules.globals, 'virtual_cam') or modules.globals.virtual_cam is None:
+                     h, w = temp_frame.shape[:2]
+                     modules.globals.virtual_cam = pyvirtualcam.Camera(width=w, height=h, fps=30, fmt=pyvirtualcam.PixelFormat.BGR)
+                     print(f"Virtual Camera started: {modules.globals.virtual_cam.device} ({w}x{h})")
+                
+                if modules.globals.virtual_cam.width != temp_frame.shape[1] or modules.globals.virtual_cam.height != temp_frame.shape[0]:
+                     stream_frame = cv2.resize(temp_frame, (modules.globals.virtual_cam.width, modules.globals.virtual_cam.height))
+                     modules.globals.virtual_cam.send(stream_frame)
+                else:
+                     modules.globals.virtual_cam.send(temp_frame)
+                     
+                modules.globals.virtual_cam.sleep_until_next_frame()
+            except Exception as e:
+                print(f"Virtual Camera Error: {e}")
+        elif hasattr(modules.globals, 'virtual_cam') and modules.globals.virtual_cam is not None:
+            modules.globals.virtual_cam.close()
+            modules.globals.virtual_cam = None
+        # --------------------------------
 
         image = cv2.cvtColor(temp_frame, cv2.COLOR_BGR2RGB)
         image = Image.fromarray(image)
@@ -1021,6 +1059,9 @@ def create_webcam_preview(camera_index: int):
             break
 
     cap.release()
+    if hasattr(modules.globals, 'virtual_cam') and modules.globals.virtual_cam is not None:
+        modules.globals.virtual_cam.close()
+        modules.globals.virtual_cam = None
     PREVIEW.withdraw()
 
 
@@ -1185,7 +1226,7 @@ def update_webcam_source(
     if source_path == "":
         return map
     else:
-        cv2_img = cv2.imread(source_path)
+        cv2_img = cv2.imdecode(np.fromfile(source_path, dtype=np.uint8), cv2.IMREAD_COLOR)
         face = get_one_face(cv2_img)
 
         if face:
@@ -1237,7 +1278,7 @@ def update_webcam_target(
     if target_path == "":
         return map
     else:
-        cv2_img = cv2.imread(target_path)
+        cv2_img = cv2.imdecode(np.fromfile(target_path, dtype=np.uint8), cv2.IMREAD_COLOR)
         face = get_one_face(cv2_img)
 
         if face:

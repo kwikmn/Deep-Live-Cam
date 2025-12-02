@@ -68,15 +68,14 @@ def pre_start() -> bool:
     # Add other essential checks if needed, e.g., target/source path validity
     return True
 
-
 def get_face_swapper() -> Any:
     global FACE_SWAPPER
 
     with THREAD_LOCK:
         if FACE_SWAPPER is None:
             model_name = "inswapper_128.onnx"
-            if "CUDAExecutionProvider" in modules.globals.execution_providers:
-                model_name = "inswapper_128_fp16.onnx"
+            # if "CUDAExecutionProvider" in modules.globals.execution_providers:
+            #     model_name = "inswapper_128_fp16.onnx"
             model_path = os.path.join(models_dir, model_name)
             update_status(f"Loading face swapper model from: {model_path}", NAME)
             try:
